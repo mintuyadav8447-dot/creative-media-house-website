@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://creativemediahouse.in/sitemap.xml
