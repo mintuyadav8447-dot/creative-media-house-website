@@ -200,13 +200,24 @@
     });
   }
 
-  // 8. Lead Capture Forms + Direct WhatsApp Handoff
+  const CONTACT_EMAIL = 'creativemediahouse567@gmail.com';
+  const FORMSUBMIT_AJAX = `https://formsubmit.co/ajax/${CONTACT_EMAIL}`;
+
+  // 8. Lead Capture Forms -> Email (FormSubmit) + Direct WhatsApp & Mailto Fallbacks
   document.querySelectorAll('form[data-lead-form]').forEach((form) => {
-    form.addEventListener('submit', (e) => {
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if ((form.querySelector('[name="_honey"]')?.value || '').trim() !== '') {
+        return;
+      }
+
       const status = form.querySelector('.form-status');
+      const submitBtn = form.querySelector('button[type="submit"]');
+      const origBtnHtml = submitBtn ? submitBtn.innerHTML : '';
+
       const name = (form.querySelector('[name="name"]')?.value || '').trim();
       const phone = (form.querySelector('[name="phone"]')?.value || '').trim();
+      const email = (form.querySelector('[name="email"]')?.value || '').trim();
       const service = (form.querySelector('[name="service"]')?.value || 'Digital Marketing').trim();
       const company = (form.querySelector('[name="company"]')?.value || '').trim();
       const message = (form.querySelector('[name="message"]')?.value || '').trim();
@@ -220,25 +231,88 @@
         return;
       }
 
-      const waText = [
-        'Hello Creative Media House,',
-        `I'm ${name}${company ? ' from ' + company : ''}.`,
-        `Interested in: ${service}.`,
-        `Phone: ${phone}.`,
-        message ? `Details: ${message}` : ''
-      ]
-        .filter(Boolean)
-        .join('\n');
-
-      const waUrl = `https://wa.me/${PRIMARY_WA}?text=${encodeURIComponent(waText)}`;
-
-      if (status) {
-        status.className = 'form-status success';
-        status.innerHTML =
-          `Thank you, <strong>${escapeHtml(name)}</strong>. Your inquiry for <strong>${escapeHtml(service)}</strong> is ready. Our Delhi NCR team will call you shortly, or ` +
-          `<a href="${waUrl}" target="_blank" rel="noopener" style="text-decoration:underline;font-weight:700;color:#0e5e31;">send it directly on WhatsApp now</a>.`;
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        if (status) {
+          status.className = 'form-status error';
+          status.textContent = 'Please enter a valid email address or leave the email field blank.';
+        }
+        return;
       }
-      form.reset();
+
+      const summaryLines = [
+        'Hello Creative Media House,',
+        `Name: ${name}`,
+        `Phone / WhatsApp: ${phone}`,
+        email ? `Email: ${email}` : '',
+        company ? `Business: ${company}` : '',
+        `Service Needed: ${service}`,
+        message ? `Project Goals: ${message}` : '',
+        `Source Page: ${window.location.href}`
+      ].filter(Boolean);
+
+      const waUrl = `https://wa.me/${PRIMARY_WA}?text=${encodeURIComponent(summaryLines.join('\n'))}`;
+      const subject = `New Website Inquiry — ${service} (${name})`;
+      const mailtoUrl = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(summaryLines.join('\n'))}`;
+
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Sending Inquiry...';
+      }
+      if (status) {
+        status.className = 'form-status';
+        status.textContent = '';
+      }
+
+      const payload = {
+        _subject: subject,
+        _template: 'table',
+        _captcha: 'false',
+        name,
+        phone,
+        email: email || 'Not provided',
+        company: company || 'Not provided',
+        service,
+        message: message || 'No additional details provided',
+        source_page: window.location.href
+      };
+      if (email) payload._replyto = email;
+
+      try {
+        const res = await fetch(FORMSUBMIT_AJAX, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json'
+          },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => ({}));
+
+        if (res.ok && String(data.success).toLowerCase() !== 'false') {
+          if (status) {
+            status.className = 'form-status success';
+            status.innerHTML =
+              `Thank you, <strong>${escapeHtml(name)}</strong>! Your inquiry for <strong>${escapeHtml(service)}</strong> has been sent to our team at <strong>${CONTACT_EMAIL}</strong>. For faster response, you can also ` +
+              `<a href="${waUrl}" target="_blank" rel="noopener" style="text-decoration:underline;font-weight:700;color:#0e5e31;">chat on WhatsApp now</a>.`;
+          }
+          form.reset();
+        } else {
+          throw new Error(data.message || 'Submission could not be completed');
+        }
+      } catch (err) {
+        if (status) {
+          status.className = 'form-status error';
+          status.innerHTML =
+            `We could not send your message automatically right now. Please ` +
+            `<a href="${mailtoUrl}" style="text-decoration:underline;font-weight:700;color:#991b1b;">email it directly to ${CONTACT_EMAIL}</a> or ` +
+            `<a href="${waUrl}" target="_blank" rel="noopener" style="text-decoration:underline;font-weight:700;color:#991b1b;">send it on WhatsApp</a>.`;
+        }
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = origBtnHtml;
+        }
+      }
     });
   });
 
